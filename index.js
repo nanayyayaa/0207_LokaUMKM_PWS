@@ -1,0 +1,26 @@
+const express = require('express');
+const cors = require('cors');
+require('dotenv').config();
+const { sequelize } = require('./models');
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+app.get('/', (req, res) => {
+  res.status(200).json({
+    status: 'success',
+    message: 'LokaUMKM REST API is running',
+  });
+});
+
+sequelize.sync({ alter: false })
+  .then(() => console.log('Database connected & synced'))
+  .catch((err) => console.error('Database sync error:', err));
+
+const PORT = process.env.PORT || 3000;
+if (process.env.NODE_ENV !== 'production') {
+  app.listen(PORT, () => console.log(`Server running on http://localhost:${PORT}`));
+}
+
+module.exports = app;
