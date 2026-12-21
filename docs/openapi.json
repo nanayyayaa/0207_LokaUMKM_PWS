@@ -1,0 +1,514 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "LokaUMKM REST API",
+    "version": "1.0.0",
+    "description": "Dokumentasi REST API manajemen kategori, produk, stok, dan transaksi pesanan UMKM dengan Express.js, Sequelize, PostgreSQL, dan JWT."
+  },
+  "servers": [
+    {
+      "url": "/api",
+      "description": "Server relatif (otomatis mengikuti localhost maupun domain Vercel)"
+    }
+  ],
+  "tags": [
+    { "name": "Auth", "description": "Autentikasi user, refresh token, dan profil" },
+    { "name": "Categories", "description": "CRUDS dan pencarian kategori produk" },
+    { "name": "Products", "description": "CRUDS, pencarian, filter, dan pagination produk" },
+    { "name": "Orders", "description": "Transaksi pesanan dan pengelolaan stok otomatis" }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Masukkan access_token saja (tanpa kata Bearer)"
+      }
+    },
+    "schemas": {
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string", "example": "error" },
+          "message": { "type": "string", "example": "Pesan error" }
+        }
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "example": 1 },
+          "name": { "type": "string", "example": "Kasir Satu" },
+          "email": { "type": "string", "example": "kasir@lokaumkm.id" },
+          "role": { "type": "string", "enum": ["admin", "kasir"], "example": "kasir" }
+        }
+      },
+      "Category": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "example": 1 },
+          "name": { "type": "string", "example": "Makanan Ringan" },
+          "description": { "type": "string", "nullable": true, "example": "Aneka keripik dan camilan UMKM" }
+        }
+      },
+      "Product": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "example": 1 },
+          "name": { "type": "string", "example": "Keripik Pisang Cokelat" },
+          "price": { "type": "integer", "example": 18000 },
+          "stock": { "type": "integer", "example": 25 },
+          "description": { "type": "string", "nullable": true, "example": "Kemasan 200 gram" },
+          "image_url": { "type": "string", "nullable": true, "example": "https://example.com/keripik.jpg" },
+          "category_id": { "type": "integer", "example": 1 }
+        }
+      },
+      "OrderItem": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "example": 1 },
+          "order_id": { "type": "integer", "example": 1 },
+          "product_id": { "type": "integer", "example": 1 },
+          "quantity": { "type": "integer", "example": 2 },
+          "subtotal": { "type": "integer", "example": 36000 }
+        }
+      },
+      "Order": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "example": 1 },
+          "customer_name": { "type": "string", "example": "Budi Santoso" },
+          "total_price": { "type": "integer", "example": 36000 },
+          "status": { "type": "string", "enum": ["process", "finish", "cancelled"], "example": "process" },
+          "user_id": { "type": "integer", "example": 1 },
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/OrderItem" }
+          }
+        }
+      },
+      "RegisterRequest": {
+        "type": "object",
+        "required": ["name", "email", "password"],
+        "properties": {
+          "name": { "type": "string", "example": "Kasir Satu" },
+          "email": { "type": "string", "format": "email", "example": "kasir@lokaumkm.id" },
+          "password": { "type": "string", "minLength": 6, "example": "rahasia123" }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": ["email", "password"],
+        "properties": {
+          "email": { "type": "string", "format": "email", "example": "kasir@lokaumkm.id" },
+          "password": { "type": "string", "example": "rahasia123" }
+        }
+      },
+      "RefreshTokenRequest": {
+        "type": "object",
+        "required": ["refresh_token"],
+        "properties": {
+          "refresh_token": { "type": "string", "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." }
+        }
+      },
+      "CategoryRequest": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string", "example": "Makanan Ringan" },
+          "description": { "type": "string", "example": "Aneka camilan lokal" }
+        }
+      },
+      "ProductRequest": {
+        "type": "object",
+        "required": ["name", "price", "category_id"],
+        "properties": {
+          "name": { "type": "string", "example": "Keripik Pisang Cokelat" },
+          "price": { "type": "integer", "example": 18000 },
+          "stock": { "type": "integer", "example": 25 },
+          "description": { "type": "string", "example": "Kemasan 200 gram" },
+          "image_url": { "type": "string", "example": "https://example.com/keripik.jpg" },
+          "category_id": { "type": "integer", "example": 1 }
+        }
+      },
+      "OrderRequest": {
+        "type": "object",
+        "required": ["customer_name", "items"],
+        "properties": {
+          "customer_name": { "type": "string", "example": "Budi Santoso" },
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["product_id", "quantity"],
+              "properties": {
+                "product_id": { "type": "integer", "example": 1 },
+                "quantity": { "type": "integer", "minimum": 1, "example": 2 }
+              }
+            }
+          }
+        }
+      },
+      "UpdateOrderStatusRequest": {
+        "type": "object",
+        "required": ["status"],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["process", "finish", "cancelled"],
+            "example": "finish"
+          }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/auth/register": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Registrasi akun baru (role default: kasir)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/RegisterRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Registrasi berhasil" },
+          "400": { "description": "Validasi input gagal", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "409": { "description": "Email sudah terdaftar" }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Login untuk mendapatkan access_token dan refresh_token",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/LoginRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Login berhasil" },
+          "400": { "description": "Email atau password kosong" },
+          "401": { "description": "Email atau password salah" }
+        }
+      }
+    },
+    "/auth/refresh-token": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Memperbarui access_token menggunakan refresh_token",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/RefreshTokenRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Access token berhasil diperbarui" },
+          "400": { "description": "refresh_token wajib dikirim" },
+          "403": { "description": "Refresh token tidak valid atau kedaluwarsa" }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Logout dan menghapus refresh_token dari database",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Logout berhasil" },
+          "401": { "description": "Unauthorized" }
+        }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "tags": ["Auth"],
+        "summary": "Melihat profil user yang sedang login",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Data profil user" },
+          "401": { "description": "Unauthorized" }
+        }
+      }
+    },
+    "/categories": {
+      "get": {
+        "tags": ["Categories"],
+        "summary": "Mengambil daftar kategori (mendukung pencarian)",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string" },
+            "description": "Cari berdasarkan nama kategori"
+          }
+        ],
+        "responses": {
+          "200": { "description": "Daftar kategori berhasil diambil" }
+        }
+      },
+      "post": {
+        "tags": ["Categories"],
+        "summary": "Menambah kategori baru (khusus admin)",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CategoryRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Kategori berhasil ditambahkan" },
+          "400": { "description": "Nama kategori wajib diisi" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Akses ditolak (khusus admin)" },
+          "409": { "description": "Nama kategori sudah ada" }
+        }
+      }
+    },
+    "/categories/{id}": {
+      "get": {
+        "tags": ["Categories"],
+        "summary": "Mengambil detail kategori beserta daftar produknya",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "description": "Detail kategori" },
+          "404": { "description": "Kategori tidak ditemukan" }
+        }
+      },
+      "put": {
+        "tags": ["Categories"],
+        "summary": "Memperbarui data kategori (khusus admin)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CategoryRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Kategori berhasil diperbarui" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Akses ditolak (khusus admin)" },
+          "404": { "description": "Kategori tidak ditemukan" }
+        }
+      },
+      "delete": {
+        "tags": ["Categories"],
+        "summary": "Menghapus kategori (khusus admin)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "description": "Kategori berhasil dihapus" },
+          "400": { "description": "Kategori masih digunakan produk" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Akses ditolak (khusus admin)" },
+          "404": { "description": "Kategori tidak ditemukan" }
+        }
+      }
+    },
+    "/products": {
+      "get": {
+        "tags": ["Products"],
+        "summary": "Mengambil daftar produk dengan pencarian, filter, dan pagination",
+        "parameters": [
+          { "name": "search", "in": "query", "schema": { "type": "string" } },
+          { "name": "category_id", "in": "query", "schema": { "type": "integer" } },
+          { "name": "min_price", "in": "query", "schema": { "type": "integer" } },
+          { "name": "max_price", "in": "query", "schema": { "type": "integer" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 10 } }
+        ],
+        "responses": {
+          "200": { "description": "Daftar produk berhasil diambil" }
+        }
+      },
+      "post": {
+        "tags": ["Products"],
+        "summary": "Menambah produk baru (khusus admin)",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ProductRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Produk berhasil ditambahkan" },
+          "400": { "description": "Validasi gagal" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Akses ditolak (khusus admin)" },
+          "404": { "description": "Kategori tidak ditemukan" }
+        }
+      }
+    },
+    "/products/{id}": {
+      "get": {
+        "tags": ["Products"],
+        "summary": "Mengambil detail produk berdasarkan ID",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "description": "Detail produk" },
+          "404": { "description": "Produk tidak ditemukan" }
+        }
+      },
+      "put": {
+        "tags": ["Products"],
+        "summary": "Memperbarui data produk (khusus admin)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ProductRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Produk berhasil diperbarui" },
+          "400": { "description": "Validasi gagal" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Akses ditolak (khusus admin)" },
+          "404": { "description": "Produk atau kategori tidak ditemukan" }
+        }
+      },
+      "delete": {
+        "tags": ["Products"],
+        "summary": "Menghapus produk (khusus admin)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "description": "Produk berhasil dihapus" },
+          "400": { "description": "Produk masih ada di riwayat pesanan" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Akses ditolak (khusus admin)" },
+          "404": { "description": "Produk tidak ditemukan" }
+        }
+      }
+    },
+    "/orders": {
+      "get": {
+        "tags": ["Orders"],
+        "summary": "Mengambil daftar pesanan (admin: semua, kasir: miliknya sendiri)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "search", "in": "query", "schema": { "type": "string" }, "description": "Cari nama pelanggan" },
+          { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["process", "finish", "cancelled"] } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 10 } }
+        ],
+        "responses": {
+          "200": { "description": "Daftar pesanan berhasil diambil" },
+          "401": { "description": "Unauthorized" }
+        }
+      },
+      "post": {
+        "tags": ["Orders"],
+        "summary": "Membuat pesanan baru (hitung total & potong stok otomatis)",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/OrderRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Pesanan berhasil dibuat" },
+          "400": { "description": "Validasi gagal atau stok tidak cukup" },
+          "401": { "description": "Unauthorized" },
+          "404": { "description": "Produk tidak ditemukan" }
+        }
+      }
+    },
+    "/orders/{id}": {
+      "get": {
+        "tags": ["Orders"],
+        "summary": "Mengambil detail pesanan beserta item produknya",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "description": "Detail pesanan" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Akses ditolak" },
+          "404": { "description": "Pesanan tidak ditemukan" }
+        }
+      },
+      "delete": {
+        "tags": ["Orders"],
+        "summary": "Menghapus pesanan (khusus admin; stok dikembalikan jika masih process)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "description": "Pesanan berhasil dihapus" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Akses ditolak (khusus admin)" },
+          "404": { "description": "Pesanan tidak ditemukan" }
+        }
+      }
+    },
+    "/orders/{id}/status": {
+      "patch": {
+        "tags": ["Orders"],
+        "summary": "Memperbarui status pesanan (cancelled otomatis mengembalikan stok)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UpdateOrderStatusRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Status pesanan berhasil diperbarui" },
+          "400": { "description": "Status tidak valid atau pesanan sudah final" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Akses ditolak" },
+          "404": { "description": "Pesanan tidak ditemukan" }
+        }
+      }
+    }
+  }
+}
