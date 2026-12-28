@@ -9,6 +9,7 @@ const categoryRoutes = require('./routes/categoryRoutes');
 const productRoutes = require('./routes/productRoutes');
 const orderRoutes = require('./routes/orderRoutes');
 const chatbotRoutes = require('./routes/chatbotRoutes');
+const { notFoundHandler, globalErrorHandler } = require('./middlewares/errorHandler');
 
 const app = express();
 app.use(cors());
@@ -30,6 +31,9 @@ app.use('/api/categories', categoryRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/chatbot', chatbotRoutes);
+
+app.use(notFoundHandler);
+app.use(globalErrorHandler);
 
 if (process.env.NODE_ENV !== 'test') {
   sequelize.sync({ alter: false })
