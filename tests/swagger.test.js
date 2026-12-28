@@ -35,7 +35,15 @@ describe('LokaUMKM API Smoke Test', () => {
     assert.match(html, /LokaUMKM API/);
   });
 
-  it('GET /openapi.json harus mengembalikan OpenAPI 3.0.3 dengan 20 operasi dan schema valid', async () => {
+  it('GET /chatbot harus mengembalikan HTTP 200 dan halaman UI Chatbot', async () => {
+    const res = await fetch(`${baseUrl}/chatbot`);
+    const html = await res.text();
+
+    assert.equal(res.status, 200);
+    assert.match(html, /Asisten LokaUMKM/);
+  });
+
+  it('GET /openapi.json harus mengembalikan OpenAPI 3.0.3 dengan 21 operasi dan schema valid', async () => {
     const res = await fetch(`${baseUrl}/openapi.json`);
     const spec = await res.json();
 
@@ -53,7 +61,7 @@ describe('LokaUMKM API Smoke Test', () => {
       }
     }
 
-    assert.equal(operationCount, 20);
+    assert.equal(operationCount, 21);
 
     const specText = JSON.stringify(spec);
     const refs = [...specText.matchAll(/"\$ref":"#\/components\/schemas\/([^"]+)"/g)];
@@ -77,6 +85,18 @@ describe('LokaUMKM API Smoke Test', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({}),
+    });
+    const body = await res.json();
+
+    assert.equal(res.status, 400);
+    assert.equal(body.status, 'error');
+  });
+
+  it('POST /api/chatbot dengan pesan kosong harus mengembalikan HTTP 400', async () => {
+    const res = await fetch(`${baseUrl}/api/chatbot`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: '' }),
     });
     const body = await res.json();
 
