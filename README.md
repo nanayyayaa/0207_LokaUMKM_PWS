@@ -10,8 +10,7 @@ Backend REST API untuk pengelolaan kategori, produk, stok, transaksi pesanan UMK
 - **Swagger UI Documentation:** https://0207-loka-umkm-pws.vercel.app/api-docs
 - **OpenAPI JSON:** https://0207-loka-umkm-pws.vercel.app/openapi.json
 - **Tampilan Chatbot UI (Bonus):** https://0207-loka-umkm-pws.vercel.app/chatbot
-- **ERD (Google Docs):** *(isi link Google Docs ERD)*
-- **Use Case Diagram (Google Docs):** *(isi link Google Docs Use Case)*
+- Laporan (ERD & Use Case Diagram - Google Docs): https://docs.google.com/document/d/1i6yq651SqwgHvuqFsdbY2DpKj8Q658e7ZcgR3c3puEw/edit?usp=sharing
 
 ---
 
